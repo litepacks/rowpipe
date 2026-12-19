@@ -124,6 +124,24 @@ rowpipe mcp status
 rowpipe mcp logs
 ```
 
+### 🔒 MCP Safety Limits
+
+The MCP server is sandboxed and bounded by default. Every limit lives in a single file, `src/mcp/limits.ts`, and can be overridden with environment variables (set them in your MCP client's `env` block):
+
+| Variable | Default | Purpose |
+|:---|:---|:---|
+| `ROWPIPE_MCP_ROOTS` | server working directory | Directories tools may read/write (separated by `:` on macOS/Linux, `;` on Windows). `*` disables the sandbox. |
+| `ROWPIPE_MCP_MAX_QUERY_ROWS` | `1000` | Upper bound for `rowpipe_query` `limit` |
+| `ROWPIPE_MCP_MAX_SCAN_ROWS` | `5000000` | Upper bound for rows scanned by inspect / schema / stats / profile |
+| `ROWPIPE_MCP_MAX_RESPONSE_BYTES` | `262144` | Byte budget for row payloads (extra rows are dropped, `truncated: true`) |
+| `ROWPIPE_MCP_MAX_CELL_CHARS` | `2000` | Longer cells are shortened (`cellsTruncated`) |
+| `ROWPIPE_MCP_TIMEOUT_MS` | `120000` | Per-tool timeout |
+
+- Paths outside the roots, `..`/symlink escapes, and database/remote URLs are rejected with `PATH_NOT_ALLOWED` / `REMOTE_SOURCE_NOT_ALLOWED`.
+- `rowpipe_convert` refuses to replace an existing file unless `overwrite: true` is passed.
+- `rowpipe_inspect`, `schema`, `stats` and `profile` report `scan: { rowsScanned, limit, truncated }`; `inspect` also sets `rowCountExact`.
+- Tools declare MCP annotations (`readOnlyHint`, `destructiveHint`, ...) and an `outputSchema`. Failures return `isError: true` with `{ code, message, hint }` in `_meta.rowpipe.error`.
+
 ### ⚙️ Manual MCP Client Configuration
 
 You can configure `rowpipe` manually in any MCP-compatible client:

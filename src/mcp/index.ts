@@ -2,6 +2,8 @@ import { fileURLToPath } from "node:url";
 import { createRowpipeMcpServer, type RowpipeMcpServerOptions } from "./server.js";
 
 export * from "./tools.js";
+export * from "./limits.js";
+export { McpToolError } from "./errors.js";
 export * from "./server.js";
 
 /**

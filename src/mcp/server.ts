@@ -1,5 +1,6 @@
 import { createMcpServer, type McpApp } from "mcponce";
 import { VERSION } from "../version.js";
+import { getMcpLimits } from "./limits.js";
 import { allRowpipeTools, inspectToolDefinition, schemaToolDefinition } from "./tools.js";
 
 export interface RowpipeMcpServerOptions {
@@ -19,7 +20,7 @@ export function createRowpipeMcpServer(options: RowpipeMcpServerOptions = {}): M
     version: options.version || VERSION,
     registerInCentral: options.registerInCentral ?? true,
     background: options.background ?? false,
-    toolTimeoutMs: 120_000, // 2 minutes for processing large tabular datasets
+    toolTimeoutMs: getMcpLimits().timeoutMs,
   });
 
   // Register all tabular data tools
@@ -36,7 +37,7 @@ export function createRowpipeMcpServer(options: RowpipeMcpServerOptions = {}): M
     handler: async (uri, params) => {
       const rawPath = params.filePath ?? "";
       const filePath = decodeURIComponent(rawPath);
-      const res = await inspectToolDefinition.handler({ filePath });
+      const res = await inspectToolDefinition.execute({ filePath });
       return {
         contents: [
           {
@@ -57,7 +58,7 @@ export function createRowpipeMcpServer(options: RowpipeMcpServerOptions = {}): M
     handler: async (uri, params) => {
       const rawPath = params.filePath ?? "";
       const filePath = decodeURIComponent(rawPath);
-      const res = await schemaToolDefinition.handler({ filePath });
+      const res = await schemaToolDefinition.execute({ filePath });
       return {
         contents: [
           {
