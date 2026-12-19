@@ -1,8 +1,15 @@
 import { readFile } from "node:fs/promises";
 import type { Readable } from "node:stream";
-import { parquetMetadataAsync, parquetReadObjects } from "hyparquet";
-import { compressors } from "hyparquet-compressors";
-import { ParseError } from "../core/errors.js";
+
+async function loadHyparquet() {
+  const [{ parquetMetadataAsync, parquetReadObjects }, { compressors }] = await Promise.all([
+    import("hyparquet"),
+    import("hyparquet-compressors"),
+  ]);
+  return { parquetMetadataAsync, parquetReadObjects, compressors };
+}
+import { FormatMismatchError, ParseError } from "../core/errors.js";
+import { sniffFormatFromBuffer } from "./sniff.js";
 import type {
   ColumnType,
   DataBatch,
@@ -111,11 +118,31 @@ export class ParquetReader implements TabularReader {
 
     let rows: Record<string, unknown>[];
     try {
+      const { parquetReadObjects, compressors } = await loadHyparquet();
       rows = (await parquetReadObjects({
         file: arrayBuffer,
         compressors,
       })) as Record<string, unknown>[];
     } catch (err: any) {
+      const u8 = new Uint8Array(arrayBuffer, 0, Math.min(1024, arrayBuffer.byteLength));
+      const detected = sniffFormatFromBuffer(u8);
+      if (detected && detected !== "parquet") {
+        const isStdin = mergedOptions.filePath === "-" || !mergedOptions.filePath;
+        const formatName = detected === "ndjson" ? "JSONL/NDJSON" : detected.toUpperCase();
+        const flagName = detected === "ndjson" ? "jsonl" : detected;
+        const hint = isStdin
+          ? `Input from stdin appears to be ${formatName}, but rowpipe is attempting to parse it as Parquet. Did you mean to pass '--from ${flagName}'?`
+          : `File appears to be ${formatName} format, but was opened as Parquet. Did you mean to pass '--from ${flagName}'?`;
+        throw new FormatMismatchError(
+          `Input data appears to be ${formatName} format, not Parquet. (${err.message})`,
+          {
+            expectedFormat: "parquet",
+            detectedFormat: detected,
+            hint,
+            file: mergedOptions.filePath,
+          }
+        );
+      }
       throw new ParseError(`Failed to parse Parquet file: ${err.message}`, {
         file: mergedOptions.filePath,
       });
@@ -152,12 +179,39 @@ export class ParquetReader implements TabularReader {
 
   async inspect(options?: ReaderOptions): Promise<InspectionMetadata> {
     const arrayBuffer = await this.getArrayBuffer();
-    const meta = await parquetMetadataAsync(arrayBuffer);
+    let meta: any;
+    try {
+      const { parquetMetadataAsync } = await loadHyparquet();
+      meta = await parquetMetadataAsync(arrayBuffer);
+    } catch (err: any) {
+      const u8 = new Uint8Array(arrayBuffer, 0, Math.min(1024, arrayBuffer.byteLength));
+      const detected = sniffFormatFromBuffer(u8);
+      if (detected && detected !== "parquet") {
+        const isStdin = this.options.filePath === "-" || !this.options.filePath;
+        const formatName = detected === "ndjson" ? "JSONL/NDJSON" : detected.toUpperCase();
+        const flagName = detected === "ndjson" ? "jsonl" : detected;
+        const hint = isStdin
+          ? `Input from stdin appears to be ${formatName}, but rowpipe is attempting to parse it as Parquet. Did you mean to pass '--from ${flagName}'?`
+          : `File appears to be ${formatName} format, but was opened as Parquet. Did you mean to pass '--from ${flagName}'?`;
+        throw new FormatMismatchError(
+          `Input data appears to be ${formatName} format, not Parquet. (${err.message})`,
+          {
+            expectedFormat: "parquet",
+            detectedFormat: detected,
+            hint,
+            file: this.options.filePath,
+          }
+        );
+      }
+      throw new ParseError(`Failed to inspect Parquet metadata: ${err.message}`, {
+        file: this.options.filePath,
+      });
+    }
 
     const rowCount = typeof meta.num_rows === "bigint" ? Number(meta.num_rows) : Number(meta.num_rows || 0);
-    const schemaColumns = (meta.schema || []).filter((s) => s.name && s.name !== "root");
+    const schemaColumns = (meta.schema || []).filter((s: any) => s.name && s.name !== "root");
 
-    const columns = schemaColumns.map((col) => ({
+    const columns = schemaColumns.map((col: any) => ({
       name: col.name,
       type: mapParquetType(col.type),
       nullPercentage: 0,

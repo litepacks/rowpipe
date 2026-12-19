@@ -1,5 +1,4 @@
 import { fileURLToPath } from "node:url";
-import { createRowpipeMcpServer } from "../../mcp/server.js";
 
 export interface McpCliCommandOptions {
   background?: boolean;
@@ -18,6 +17,8 @@ export interface McpCliCommandOptions {
  * - server status, logs, stop, restart (`rowpipe mcp status`, `rowpipe mcp logs`, etc.)
  */
 export async function mcpCommand(args: string[] = []): Promise<void> {
+  // Loaded lazily: mcponce pulls in zod, hono and the MCP SDK (~150 modules).
+  const { createRowpipeMcpServer } = await import("../../mcp/server.js");
   const mcpEntrypoint = fileURLToPath(new URL("../../mcp/index.js", import.meta.url));
 
   const app = createRowpipeMcpServer({

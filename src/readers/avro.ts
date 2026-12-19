@@ -1,7 +1,8 @@
 import { Readable } from "node:stream";
 import { openDecompressedReadStream, isCompressedPath } from "../utils/compression.js";
-import { ParseError } from "../core/errors.js";
+import { FormatMismatchError, ParseError } from "../core/errors.js";
 import { RowErrorHandler } from "../core/error-handler.js";
+import { sniffFormatFromBuffer, sniffFormatFromFile } from "./sniff.js";
 import type {
   ColumnType,
   DataBatch,
@@ -12,7 +13,9 @@ import type {
   TabularReader,
 } from "../core/types.js";
 // @ts-ignore
-import avsc from "avsc";
+async function loadAvsc() {
+  return (await import("avsc")).default;
+}
 
 export interface AvroReaderOptions extends ReaderOptions {
   filePath?: string;
@@ -151,7 +154,15 @@ export class AvroReader implements TabularReader {
       ...options,
     };
     const batchSize = Math.max(1, mergedOptions.batchSize ?? 1000);
+    // Load avsc BEFORE opening the input stream so no chunks are dropped while awaiting.
+    const avsc = await loadAvsc();
     const inputStream = this.getInputStream(mergedOptions);
+    let initialBuffer: Buffer | null = null;
+    inputStream.on("data", (chunk: Buffer | string) => {
+      if (!initialBuffer) {
+        initialBuffer = Buffer.isBuffer(chunk) ? chunk.subarray(0, 1024) : Buffer.from(chunk).subarray(0, 1024);
+      }
+    });
 
     const errorHandler = new RowErrorHandler({
       strategy: mergedOptions.onError,
@@ -205,30 +216,61 @@ export class AvroReader implements TabularReader {
       }
     });
 
+    const createAvroError = (err: any): Error => {
+      if (rowIndex === 0) {
+        let detected: string | null = null;
+        if (initialBuffer) {
+          detected = sniffFormatFromBuffer(initialBuffer);
+        } else if (typeof this.input === "string" && this.input !== "-") {
+          detected = sniffFormatFromFile(this.input);
+        }
+        if (detected && detected !== "avro") {
+          const isStdin = mergedOptions.filePath === "-" || !mergedOptions.filePath;
+          const formatName = detected === "ndjson" ? "JSONL/NDJSON" : detected.toUpperCase();
+          const flagName = detected === "ndjson" ? "jsonl" : detected;
+          const hint = isStdin
+            ? `Input from stdin appears to be ${formatName}, but rowpipe is attempting to parse it as Avro. Did you mean to pass '--from ${flagName}'?`
+            : `File appears to be ${formatName} format, but was opened as Avro. Did you mean to pass '--from ${flagName}'?`;
+          return new FormatMismatchError(
+            `Input data appears to be ${formatName} format, not Avro. (${err.message})`,
+            {
+              expectedFormat: "avro",
+              detectedFormat: detected,
+              hint,
+              file: mergedOptions.filePath,
+            }
+          );
+        }
+      }
+      return new ParseError(`Avro stream error: ${err.message}`, {
+        file: mergedOptions.filePath,
+      });
+    };
+
     decoder.on("error", (err: any) => {
-      streamError = err;
+      const formatted = createAvroError(err);
+      streamError = formatted;
       if (rejectNext) {
         const r = rejectNext;
         rejectNext = null;
-        r(err);
+        r(formatted);
       }
     });
 
     inputStream.on("error", (err: any) => {
-      streamError = err;
+      const formatted = createAvroError(err);
+      streamError = formatted;
       if (rejectNext) {
         const r = rejectNext;
         rejectNext = null;
-        r(err);
+        r(formatted);
       }
     });
 
     try {
       while (true) {
         if (streamError) {
-          throw new ParseError(`Avro stream error: ${streamError.message}`, {
-            file: mergedOptions.filePath,
-          });
+          throw streamError;
         }
 
         while (queuedRows.length > 0) {
@@ -274,6 +316,7 @@ export class AvroReader implements TabularReader {
       !isCompressedPath(this.input)
     ) {
       try {
+        const avsc = await loadAvsc();
         const header = avsc.extractFileHeader(this.input);
         if (header && header.meta && header.meta["avro.schema"]) {
           const schema = header.meta["avro.schema"];

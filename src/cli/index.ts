@@ -18,72 +18,149 @@ import { existsSync, readFileSync, fstatSync } from "node:fs";
 import { Command } from "commander";
 import { VERSION } from "../version.js";
 import { RowpipeError } from "../core/errors.js";
-import { castCommand } from "./commands/cast.js";
-import { cleanCommand } from "./commands/clean.js";
-import { convertCommand } from "./commands/convert.js";
-import { countCommand } from "./commands/count.js";
-import { dbCommand, dbSchemaCommand, dbTablesCommand } from "./commands/db.js";
-import { diffCommand } from "./commands/diff.js";
-import { explainCommand } from "./commands/explain.js";
-import { filesCommand, filesDiffCommand, filesSnapshotCommand } from "./commands/files.js";
-import { filterCommand } from "./commands/filter.js";
-import { groupCommand } from "./commands/group.js";
-import { headCommand } from "./commands/head.js";
-import { inspectCommand } from "./commands/inspect.js";
-import { joinCommand } from "./commands/join.js";
-import { limitCommand } from "./commands/limit.js";
-import { mapCommand } from "./commands/map.js";
-import { offsetCommand } from "./commands/offset.js";
-import { unifiedPipelineCommand } from "./commands/pipeline.js";
-import { profileCommand } from "./commands/profile.js";
-import { reduceCommand } from "./commands/reduce.js";
-import { renameCommand } from "./commands/rename.js";
-import { sampleCommand } from "./commands/sample.js";
-import { schemaCommand } from "./commands/schema.js";
-import { selectCommand } from "./commands/select.js";
-import { sortCommand } from "./commands/sort.js";
-import { statsCommand } from "./commands/stats.js";
-import { tailCommand } from "./commands/tail.js";
-import { topCommand } from "./commands/top.js";
-import { uniqueCommand } from "./commands/unique.js";
-import { validateCommand } from "./commands/validate.js";
-import { windowCommand } from "./commands/window.js";
-import { viewCommand } from "./commands/view.js";
-import { explodeCommand } from "./commands/explode.js";
-import { flattenCommand } from "./commands/flatten.js";
-import { freqCommand } from "./commands/freq.js";
-import { plotCommand } from "./commands/plot.js";
-import { tableCommand } from "./commands/table.js";
-import { completionCommand } from "./commands/completion.js";
-import { partitionCommand } from "./commands/partition.js";
-import { splitCommand } from "./commands/split.js";
-import { timeseriesCommand } from "./commands/timeseries.js";
-import { corrCommand } from "./commands/corr.js";
-import { quantilesCommand } from "./commands/quantiles.js";
-import { outliersCommand } from "./commands/outliers.js";
-import { crosstabCommand } from "./commands/crosstab.js";
-import { regressionCommand } from "./commands/regression.js";
-import { rfmCommand } from "./commands/rfm.js";
-import { cohortCommand } from "./commands/cohort.js";
-import { funnelCommand } from "./commands/funnel.js";
-import { abTestCommand } from "./commands/abtest.js";
-import { paretoCommand } from "./commands/pareto.js";
-import { technicalCommand } from "./commands/technical.js";
-import { clusterCommand } from "./commands/cluster.js";
-import { entropyCommand } from "./commands/entropy.js";
-import { ngramsCommand } from "./commands/ngrams.js";
-import { pivotCommand } from "./commands/pivot.js";
-import { unpivotCommand } from "./commands/unpivot.js";
-import { fuzzyJoinCommand } from "./commands/fuzzy-join.js";
-import { concatCommand } from "./commands/concat.js";
-import { generateCommand } from "./commands/generate.js";
-import { maskCommand } from "./commands/mask.js";
-import { testCommand } from "./commands/test.js";
-import { serveCommand } from "./commands/serve.js";
-import { reportCommand } from "./commands/report.js";
-import { fetchCommand } from "./commands/fetch.js";
-import { mcpCommand } from "./commands/mcp.js";
-import { formatsCommand } from "./commands/formats.js";
+
+// Command modules are loaded lazily so `rowpipe --version`, `--help` and any single
+// command only pay for the code they actually use (readers, writers, db drivers, mcp...).
+const castCommand: typeof import("./commands/cast.js").castCommand = ((...args: unknown[]) =>
+  import("./commands/cast.js").then((m) => (m.castCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const cleanCommand: typeof import("./commands/clean.js").cleanCommand = ((...args: unknown[]) =>
+  import("./commands/clean.js").then((m) => (m.cleanCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const convertCommand: typeof import("./commands/convert.js").convertCommand = ((...args: unknown[]) =>
+  import("./commands/convert.js").then((m) => (m.convertCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const countCommand: typeof import("./commands/count.js").countCommand = ((...args: unknown[]) =>
+  import("./commands/count.js").then((m) => (m.countCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const dbCommand: typeof import("./commands/db.js").dbCommand = ((...args: unknown[]) =>
+  import("./commands/db.js").then((m) => (m.dbCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const dbSchemaCommand: typeof import("./commands/db.js").dbSchemaCommand = ((...args: unknown[]) =>
+  import("./commands/db.js").then((m) => (m.dbSchemaCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const dbTablesCommand: typeof import("./commands/db.js").dbTablesCommand = ((...args: unknown[]) =>
+  import("./commands/db.js").then((m) => (m.dbTablesCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const diffCommand: typeof import("./commands/diff.js").diffCommand = ((...args: unknown[]) =>
+  import("./commands/diff.js").then((m) => (m.diffCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const explainCommand: typeof import("./commands/explain.js").explainCommand = ((...args: unknown[]) =>
+  import("./commands/explain.js").then((m) => (m.explainCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const filesCommand: typeof import("./commands/files.js").filesCommand = ((...args: unknown[]) =>
+  import("./commands/files.js").then((m) => (m.filesCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const filesDiffCommand: typeof import("./commands/files.js").filesDiffCommand = ((...args: unknown[]) =>
+  import("./commands/files.js").then((m) => (m.filesDiffCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const filesSnapshotCommand: typeof import("./commands/files.js").filesSnapshotCommand = ((...args: unknown[]) =>
+  import("./commands/files.js").then((m) => (m.filesSnapshotCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const filterCommand: typeof import("./commands/filter.js").filterCommand = ((...args: unknown[]) =>
+  import("./commands/filter.js").then((m) => (m.filterCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const groupCommand: typeof import("./commands/group.js").groupCommand = ((...args: unknown[]) =>
+  import("./commands/group.js").then((m) => (m.groupCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const headCommand: typeof import("./commands/head.js").headCommand = ((...args: unknown[]) =>
+  import("./commands/head.js").then((m) => (m.headCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const inspectCommand: typeof import("./commands/inspect.js").inspectCommand = ((...args: unknown[]) =>
+  import("./commands/inspect.js").then((m) => (m.inspectCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const joinCommand: typeof import("./commands/join.js").joinCommand = ((...args: unknown[]) =>
+  import("./commands/join.js").then((m) => (m.joinCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const limitCommand: typeof import("./commands/limit.js").limitCommand = ((...args: unknown[]) =>
+  import("./commands/limit.js").then((m) => (m.limitCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const mapCommand: typeof import("./commands/map.js").mapCommand = ((...args: unknown[]) =>
+  import("./commands/map.js").then((m) => (m.mapCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const offsetCommand: typeof import("./commands/offset.js").offsetCommand = ((...args: unknown[]) =>
+  import("./commands/offset.js").then((m) => (m.offsetCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const unifiedPipelineCommand: typeof import("./commands/pipeline.js").unifiedPipelineCommand = ((...args: unknown[]) =>
+  import("./commands/pipeline.js").then((m) => (m.unifiedPipelineCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const profileCommand: typeof import("./commands/profile.js").profileCommand = ((...args: unknown[]) =>
+  import("./commands/profile.js").then((m) => (m.profileCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const reduceCommand: typeof import("./commands/reduce.js").reduceCommand = ((...args: unknown[]) =>
+  import("./commands/reduce.js").then((m) => (m.reduceCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const renameCommand: typeof import("./commands/rename.js").renameCommand = ((...args: unknown[]) =>
+  import("./commands/rename.js").then((m) => (m.renameCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const sampleCommand: typeof import("./commands/sample.js").sampleCommand = ((...args: unknown[]) =>
+  import("./commands/sample.js").then((m) => (m.sampleCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const schemaCommand: typeof import("./commands/schema.js").schemaCommand = ((...args: unknown[]) =>
+  import("./commands/schema.js").then((m) => (m.schemaCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const selectCommand: typeof import("./commands/select.js").selectCommand = ((...args: unknown[]) =>
+  import("./commands/select.js").then((m) => (m.selectCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const sortCommand: typeof import("./commands/sort.js").sortCommand = ((...args: unknown[]) =>
+  import("./commands/sort.js").then((m) => (m.sortCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const statsCommand: typeof import("./commands/stats.js").statsCommand = ((...args: unknown[]) =>
+  import("./commands/stats.js").then((m) => (m.statsCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const tailCommand: typeof import("./commands/tail.js").tailCommand = ((...args: unknown[]) =>
+  import("./commands/tail.js").then((m) => (m.tailCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const topCommand: typeof import("./commands/top.js").topCommand = ((...args: unknown[]) =>
+  import("./commands/top.js").then((m) => (m.topCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const uniqueCommand: typeof import("./commands/unique.js").uniqueCommand = ((...args: unknown[]) =>
+  import("./commands/unique.js").then((m) => (m.uniqueCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const validateCommand: typeof import("./commands/validate.js").validateCommand = ((...args: unknown[]) =>
+  import("./commands/validate.js").then((m) => (m.validateCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const windowCommand: typeof import("./commands/window.js").windowCommand = ((...args: unknown[]) =>
+  import("./commands/window.js").then((m) => (m.windowCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const viewCommand: typeof import("./commands/view.js").viewCommand = ((...args: unknown[]) =>
+  import("./commands/view.js").then((m) => (m.viewCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const explodeCommand: typeof import("./commands/explode.js").explodeCommand = ((...args: unknown[]) =>
+  import("./commands/explode.js").then((m) => (m.explodeCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const flattenCommand: typeof import("./commands/flatten.js").flattenCommand = ((...args: unknown[]) =>
+  import("./commands/flatten.js").then((m) => (m.flattenCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const freqCommand: typeof import("./commands/freq.js").freqCommand = ((...args: unknown[]) =>
+  import("./commands/freq.js").then((m) => (m.freqCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const plotCommand: typeof import("./commands/plot.js").plotCommand = ((...args: unknown[]) =>
+  import("./commands/plot.js").then((m) => (m.plotCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const tableCommand: typeof import("./commands/table.js").tableCommand = ((...args: unknown[]) =>
+  import("./commands/table.js").then((m) => (m.tableCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const completionCommand: typeof import("./commands/completion.js").completionCommand = ((...args: unknown[]) =>
+  import("./commands/completion.js").then((m) => (m.completionCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const partitionCommand: typeof import("./commands/partition.js").partitionCommand = ((...args: unknown[]) =>
+  import("./commands/partition.js").then((m) => (m.partitionCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const splitCommand: typeof import("./commands/split.js").splitCommand = ((...args: unknown[]) =>
+  import("./commands/split.js").then((m) => (m.splitCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const timeseriesCommand: typeof import("./commands/timeseries.js").timeseriesCommand = ((...args: unknown[]) =>
+  import("./commands/timeseries.js").then((m) => (m.timeseriesCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const corrCommand: typeof import("./commands/corr.js").corrCommand = ((...args: unknown[]) =>
+  import("./commands/corr.js").then((m) => (m.corrCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const quantilesCommand: typeof import("./commands/quantiles.js").quantilesCommand = ((...args: unknown[]) =>
+  import("./commands/quantiles.js").then((m) => (m.quantilesCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const outliersCommand: typeof import("./commands/outliers.js").outliersCommand = ((...args: unknown[]) =>
+  import("./commands/outliers.js").then((m) => (m.outliersCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const crosstabCommand: typeof import("./commands/crosstab.js").crosstabCommand = ((...args: unknown[]) =>
+  import("./commands/crosstab.js").then((m) => (m.crosstabCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const regressionCommand: typeof import("./commands/regression.js").regressionCommand = ((...args: unknown[]) =>
+  import("./commands/regression.js").then((m) => (m.regressionCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const rfmCommand: typeof import("./commands/rfm.js").rfmCommand = ((...args: unknown[]) =>
+  import("./commands/rfm.js").then((m) => (m.rfmCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const cohortCommand: typeof import("./commands/cohort.js").cohortCommand = ((...args: unknown[]) =>
+  import("./commands/cohort.js").then((m) => (m.cohortCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const funnelCommand: typeof import("./commands/funnel.js").funnelCommand = ((...args: unknown[]) =>
+  import("./commands/funnel.js").then((m) => (m.funnelCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const abTestCommand: typeof import("./commands/abtest.js").abTestCommand = ((...args: unknown[]) =>
+  import("./commands/abtest.js").then((m) => (m.abTestCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const paretoCommand: typeof import("./commands/pareto.js").paretoCommand = ((...args: unknown[]) =>
+  import("./commands/pareto.js").then((m) => (m.paretoCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const technicalCommand: typeof import("./commands/technical.js").technicalCommand = ((...args: unknown[]) =>
+  import("./commands/technical.js").then((m) => (m.technicalCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const clusterCommand: typeof import("./commands/cluster.js").clusterCommand = ((...args: unknown[]) =>
+  import("./commands/cluster.js").then((m) => (m.clusterCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const entropyCommand: typeof import("./commands/entropy.js").entropyCommand = ((...args: unknown[]) =>
+  import("./commands/entropy.js").then((m) => (m.entropyCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const ngramsCommand: typeof import("./commands/ngrams.js").ngramsCommand = ((...args: unknown[]) =>
+  import("./commands/ngrams.js").then((m) => (m.ngramsCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const pivotCommand: typeof import("./commands/pivot.js").pivotCommand = ((...args: unknown[]) =>
+  import("./commands/pivot.js").then((m) => (m.pivotCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const unpivotCommand: typeof import("./commands/unpivot.js").unpivotCommand = ((...args: unknown[]) =>
+  import("./commands/unpivot.js").then((m) => (m.unpivotCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const fuzzyJoinCommand: typeof import("./commands/fuzzy-join.js").fuzzyJoinCommand = ((...args: unknown[]) =>
+  import("./commands/fuzzy-join.js").then((m) => (m.fuzzyJoinCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const concatCommand: typeof import("./commands/concat.js").concatCommand = ((...args: unknown[]) =>
+  import("./commands/concat.js").then((m) => (m.concatCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const generateCommand: typeof import("./commands/generate.js").generateCommand = ((...args: unknown[]) =>
+  import("./commands/generate.js").then((m) => (m.generateCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const maskCommand: typeof import("./commands/mask.js").maskCommand = ((...args: unknown[]) =>
+  import("./commands/mask.js").then((m) => (m.maskCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const testCommand: typeof import("./commands/test.js").testCommand = ((...args: unknown[]) =>
+  import("./commands/test.js").then((m) => (m.testCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const serveCommand: typeof import("./commands/serve.js").serveCommand = ((...args: unknown[]) =>
+  import("./commands/serve.js").then((m) => (m.serveCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const reportCommand: typeof import("./commands/report.js").reportCommand = ((...args: unknown[]) =>
+  import("./commands/report.js").then((m) => (m.reportCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const fetchCommand: typeof import("./commands/fetch.js").fetchCommand = ((...args: unknown[]) =>
+  import("./commands/fetch.js").then((m) => (m.fetchCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const mcpCommand: typeof import("./commands/mcp.js").mcpCommand = ((...args: unknown[]) =>
+  import("./commands/mcp.js").then((m) => (m.mcpCommand as (...a: unknown[]) => unknown)(...args))) as never;
+const formatsCommand: typeof import("./commands/formats.js").formatsCommand = ((...args: unknown[]) =>
+  import("./commands/formats.js").then((m) => (m.formatsCommand as (...a: unknown[]) => unknown)(...args))) as never;
 
 // Handle broken pipe gracefully when piping to head/less
 process.stdout.on("error", (err: unknown) => {

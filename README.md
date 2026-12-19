@@ -491,6 +491,21 @@ cat transactions.csv |
   rowpipe convert - --to jsonl > profitable_countries.jsonl
 ```
 
+#### Unix Pipe Format Conventions & Format Mismatch Diagnostics
+When chaining `rowpipe` commands via standard input (`-`), keep these streaming conventions in mind:
+- **Default Format:** Standard input (`-`) defaults to `CSV` because stdin streams lack file extensions.
+- **Homogeneous Pipelines:** If you do not specify `--to <format>` in intermediate commands, the stream seamlessly stays in CSV end-to-end with zero configuration needed.
+- **Heterogeneous Pipelines:** If an upstream command explicitly outputs a non-CSV format (e.g. `--to jsonl` or `--to arrow`), specify `--from <format>` on the downstream consumer:
+  ```bash
+  rowpipe files ./uploads --to jsonl | rowpipe reduce - --from jsonl "total_size=sum(size)" --by extension
+  ```
+- **Format Mismatch Error (`FormatMismatchError`):** If an incompatible format is streamed into a reader expecting a different format (e.g. JSONL or JSON array piped into a CSV reader), `rowpipe` immediately detects the mismatch and outputs an actionable diagnostic hint rather than a cryptic parse error:
+  ```text
+  Error: Format mismatch: Input data appears to be JSONL/NDJSON format, not CSV. (Unexpected quote at byte offset 1)
+    Context: File: -, Row: 1, Column: 1, Byte offset: 1
+    Hint: Input from stdin appears to be JSONL/NDJSON, but rowpipe is attempting to parse it as CSV. Did you mean to pass '--from jsonl'? (e.g. 'rowpipe reduce - --from jsonl ...'), or omit '--to jsonl' from the upstream command.
+  ```
+
 ---
 
 ## Supported Formats & Streaming Architecture
@@ -777,9 +792,12 @@ rowpipe files ./uploads | rowpipe filter - 'size > 1000000'
 # Project specific columns
 rowpipe files ./src | rowpipe select - path,size,extension
 
-# Calculate disk usage stats across file types
-rowpipe files ./src --to jsonl | \
+# Calculate disk usage stats across file types (via pipe)
+rowpipe files ./src | \
   rowpipe reduce - "total_size=sum(size)" "file_count=count()" --by extension
+
+# Or compute directly in a single pass without pipes
+rowpipe files ./src --group-by extension --sum size --count
 ```
 
 #### 4. Deterministic Snapshots & Build Verification

@@ -1,5 +1,7 @@
 import type { Readable } from "node:stream";
-import readXlsxFile from "read-excel-file/node";
+async function loadReadXlsx() {
+  return (await import("read-excel-file/node")).default;
+}
 import { InvalidArgumentError, ParseError } from "../core/errors.js";
 import type {
   DataBatch,
@@ -30,6 +32,7 @@ export class XLSXReader implements TabularReader {
 
   async getParsedSheets(): Promise<Array<{ sheet: string; data: unknown[][] }>> {
     try {
+      const readXlsxFile = await loadReadXlsx();
       const result = await (readXlsxFile as unknown as (input: unknown, options?: unknown) => Promise<unknown>)(
         this.input,
         { getSheets: true }

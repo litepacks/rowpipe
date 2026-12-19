@@ -1,20 +1,26 @@
 import type { Writable } from "node:stream";
 import { closeWritableStream, openCompressedWriteStream } from "../utils/compression.js";
 import type { DataStream, Row, TabularWriter, WriterOptions } from "../core/types.js";
-import * as arrow from "apache-arrow";
+import type * as ArrowNS from "apache-arrow";
+
+// apache-arrow is large (~150 modules); load it on first write instead of at CLI startup.
+let arrow!: typeof ArrowNS;
+async function ensureArrow(): Promise<void> {
+  if (!arrow) arrow = await import("apache-arrow");
+}
 
 export interface ArrowWriterOptions extends WriterOptions {
   ipcFormat?: "file" | "stream";
 }
 
 type ColumnArrowType =
-  | arrow.Int32
-  | arrow.Int64
-  | arrow.Float64
-  | arrow.Bool
-  | arrow.TimestampMillisecond
-  | arrow.Binary
-  | arrow.Utf8;
+  | ArrowNS.Int32
+  | ArrowNS.Int64
+  | ArrowNS.Float64
+  | ArrowNS.Bool
+  | ArrowNS.TimestampMillisecond
+  | ArrowNS.Binary
+  | ArrowNS.Utf8;
 
 /**
  * Infers appropriate Arrow DataType for each column from sample rows.
@@ -145,7 +151,7 @@ function coerceArrowValue(val: unknown, targetType: ColumnArrowType): unknown {
 export class ArrowWriter implements TabularWriter {
   private output: Writable | string;
   private options: ArrowWriterOptions;
-  private writer?: arrow.RecordBatchWriter;
+  private writer?: ArrowNS.RecordBatchWriter;
   private outStream?: Writable;
   private donePromise?: Promise<void>;
 
@@ -170,6 +176,7 @@ export class ArrowWriter implements TabularWriter {
       ...options,
     };
 
+    await ensureArrow();
     const ipcFormat = this.resolveIpcFormat(mergedOptions);
     this.outStream = openCompressedWriteStream(this.output, mergedOptions);
 
@@ -215,7 +222,7 @@ export class ArrowWriter implements TabularWriter {
       }
 
       const rowCount = batch.rows.length;
-      const vectorMap: Record<string, arrow.Vector> = {};
+      const vectorMap: Record<string, ArrowNS.Vector> = {};
 
       for (let c = 0; c < schemaKeys.length; c++) {
         const col = schemaKeys[c]!;

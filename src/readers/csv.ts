@@ -1,7 +1,8 @@
 import { openDecompressedReadStream } from "../utils/compression.js";
 import type { Readable } from "node:stream";
-import { ParseError } from "../core/errors.js";
+import { FormatMismatchError, ParseError } from "../core/errors.js";
 import { RowErrorHandler } from "../core/error-handler.js";
+import { sniffFormatFromBuffer } from "./sniff.js";
 import type {
   DataBatch,
   DataStream,
@@ -114,6 +115,41 @@ export class CSVReader implements TabularReader {
           if (!delimiter) {
             delimiter = CSVReader.detectDelimiter(buffer);
           }
+
+          // Check for binary format mismatch (e.g. Parquet, Arrow, Avro, SQLite, XLSX)
+          const binaryFormat = sniffFormatFromBuffer(Buffer.from(buffer.slice(0, 64)));
+          if (
+            binaryFormat &&
+            (binaryFormat === "parquet" ||
+              binaryFormat === "arrow" ||
+              binaryFormat === "avro" ||
+              binaryFormat === "sqlite" ||
+              binaryFormat === "xlsx")
+          ) {
+            const isStdin = mergedOptions.filePath === "-" || !mergedOptions.filePath;
+            const hint = isStdin
+              ? `Input from stdin appears to be binary ${binaryFormat.toUpperCase()}, but rowpipe is attempting to parse it as CSV. Pass '--from ${binaryFormat}' (e.g. 'rowpipe convert - --from ${binaryFormat}').`
+              : `File appears to be binary ${binaryFormat.toUpperCase()}, but was opened as CSV. Pass '--from ${binaryFormat}'.`;
+            const mismatchErr = new FormatMismatchError(
+              `Binary ${binaryFormat.toUpperCase()} format detected when CSV was expected.`,
+              {
+                expectedFormat: "csv",
+                detectedFormat: binaryFormat,
+                file: mergedOptions.filePath,
+                hint,
+                row: 1,
+                byteOffset: 0,
+              }
+            );
+            errorHandler.handle(mismatchErr, {
+              row: 1,
+              byteOffset: 0,
+              file: mergedOptions.filePath,
+            });
+            if (mergedOptions.onParseError) {
+              mergedOptions.onParseError(mismatchErr);
+            }
+          }
         } else {
           buffer += chunkStr;
         }
@@ -166,15 +202,39 @@ export class CSVReader implements TabularReader {
                 fieldStart = cursor;
                 continue;
               } else {
-                const err = new ParseError(
-                  `Unexpected quote inside unquoted field at byte offset ${byteOffset}`,
-                  {
-                    file: mergedOptions.filePath,
-                    row: rowNumber + 1,
-                    column: currentRowFields.length + 1,
-                    byteOffset,
-                  }
-                );
+                let err: ParseError;
+                const detected = rowNumber === 0 ? sniffFormatFromBuffer(Buffer.from(buffer.slice(0, 1024))) : null;
+                if (detected && detected !== "csv" && detected !== "tsv" && detected !== "psv") {
+                  const isStdin = mergedOptions.filePath === "-" || !mergedOptions.filePath;
+                  const formatName = detected === "ndjson" ? "JSONL/NDJSON" : detected.toUpperCase();
+                  const flagName = detected === "ndjson" ? "jsonl" : detected;
+                  const hint = isStdin
+                    ? `Input from stdin appears to be ${formatName}, but rowpipe is attempting to parse it as CSV. Did you mean to pass '--from ${flagName}'? (e.g. 'rowpipe reduce - --from ${flagName} ...'), or omit '--to ${flagName}' from the upstream command.`
+                    : `File appears to be ${formatName} format, but was opened as CSV. Did you mean to pass '--from ${flagName}'?`;
+
+                  err = new FormatMismatchError(
+                    `Input data appears to be ${formatName} format, not CSV. (Unexpected quote at byte offset ${byteOffset})`,
+                    {
+                      expectedFormat: "csv",
+                      detectedFormat: detected,
+                      hint,
+                      file: mergedOptions.filePath,
+                      row: rowNumber + 1,
+                      column: currentRowFields.length + 1,
+                      byteOffset,
+                    }
+                  );
+                } else {
+                  err = new ParseError(
+                    `Unexpected quote inside unquoted field at byte offset ${byteOffset}`,
+                    {
+                      file: mergedOptions.filePath,
+                      row: rowNumber + 1,
+                      column: currentRowFields.length + 1,
+                      byteOffset,
+                    }
+                  );
+                }
                 errorHandler.handle(err, {
                   row: rowNumber + 1,
                   column: currentRowFields.length + 1,

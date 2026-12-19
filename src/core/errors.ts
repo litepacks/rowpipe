@@ -50,6 +50,42 @@ export class ParseError extends RowpipeError {
   }
 }
 
+export interface FormatMismatchContext extends ParseErrorContext {
+  expectedFormat: string;
+  detectedFormat?: string;
+  hint?: string;
+}
+
+export class FormatMismatchError extends ParseError {
+  public readonly expectedFormat: string;
+  public readonly detectedFormat?: string;
+  public readonly hint?: string;
+
+  constructor(message: string, context: FormatMismatchContext = { expectedFormat: "unknown" }) {
+    super(message, context);
+    this.name = "FormatMismatchError";
+    this.expectedFormat = context.expectedFormat;
+    this.detectedFormat = context.detectedFormat;
+    this.hint = context.hint;
+
+    let customMsg = `Format mismatch: ${message}`;
+    const parts: string[] = [];
+    if (context.file) parts.push(`File: ${context.file}`);
+    if (context.sheet) parts.push(`Sheet: ${context.sheet}`);
+    if (context.row !== undefined) parts.push(`Row: ${context.row}`);
+    if (context.column !== undefined) parts.push(`Column: ${context.column}`);
+    if (context.cell) parts.push(`Cell: ${context.cell}`);
+    if (context.byteOffset !== undefined) parts.push(`Byte offset: ${context.byteOffset}`);
+    if (parts.length > 0) {
+      customMsg += `\n  Context: ${parts.join(", ")}`;
+    }
+    if (context.hint) {
+      customMsg += `\n  Hint: ${context.hint}`;
+    }
+    this.message = customMsg;
+  }
+}
+
 export interface ValidationViolation {
   column: string;
   expected: string;

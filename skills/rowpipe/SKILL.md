@@ -186,6 +186,8 @@ cat transactions.csv.gz | \
   rowpipe convert - --to markdown
 ```
 
+> **Format Matching in Pipes**: Standard input (`-`) defaults to CSV. If an upstream command explicitly outputs a non-CSV format (e.g. `--to jsonl`), downstream commands must specify `--from <format>` (e.g. `--from jsonl`). If formats are mismatched, `rowpipe` raises a `FormatMismatchError` with an actionable hint.
+
 ### 7. Dataset Diffing & Change Feeds (`diff`)
 Compare two datasets by key across formats with bounded memory ($O(1)$) and automatic disk spilling:
 

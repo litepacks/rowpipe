@@ -1,7 +1,8 @@
 import type { Readable } from "node:stream";
 import { openDecompressedReadStream } from "../utils/compression.js";
-import { ParseError } from "../core/errors.js";
+import { FormatMismatchError, ParseError } from "../core/errors.js";
 import { RowErrorHandler } from "../core/error-handler.js";
+import { sniffFormatFromBuffer, sniffFormatFromFile } from "./sniff.js";
 import type {
   ColumnType,
   DataBatch,
@@ -11,7 +12,74 @@ import type {
   Row,
   TabularReader,
 } from "../core/types.js";
-import * as arrow from "apache-arrow";
+import type * as arrow from "apache-arrow";
+
+/**
+ * Local mirror of apache-arrow's `Type` enum so type mapping stays synchronous
+ * without loading the (large) apache-arrow package at CLI startup.
+ * Kept in sync by tests/arrow-type-enum.test.ts.
+ */
+export const ArrowType = {
+  NONE: 0,
+  Null: 1,
+  Int: 2,
+  Float: 3,
+  Binary: 4,
+  Utf8: 5,
+  Bool: 6,
+  Decimal: 7,
+  Date: 8,
+  Time: 9,
+  Timestamp: 10,
+  Interval: 11,
+  List: 12,
+  Struct: 13,
+  Union: 14,
+  FixedSizeBinary: 15,
+  FixedSizeList: 16,
+  Map: 17,
+  Duration: 18,
+  LargeBinary: 19,
+  LargeUtf8: 20,
+  LargeList: 21,
+  BinaryView: 23,
+  Utf8View: 24,
+  Dictionary: -1,
+  Int8: -2,
+  Int16: -3,
+  Int32: -4,
+  Int64: -5,
+  Uint8: -6,
+  Uint16: -7,
+  Uint32: -8,
+  Uint64: -9,
+  Float16: -10,
+  Float32: -11,
+  Float64: -12,
+  DateDay: -13,
+  DateMillisecond: -14,
+  TimestampSecond: -15,
+  TimestampMillisecond: -16,
+  TimestampMicrosecond: -17,
+  TimestampNanosecond: -18,
+  TimeSecond: -19,
+  TimeMillisecond: -20,
+  TimeMicrosecond: -21,
+  TimeNanosecond: -22,
+  DenseUnion: -23,
+  SparseUnion: -24,
+  IntervalDayTime: -25,
+  IntervalYearMonth: -26,
+  DurationSecond: -27,
+  DurationMillisecond: -28,
+  DurationMicrosecond: -29,
+  DurationNanosecond: -30,
+  IntervalMonthDayNano: -31,
+} as const;
+
+async function loadArrow(): Promise<typeof arrow> {
+  return import("apache-arrow");
+}
 
 export interface ArrowReaderOptions extends ReaderOptions {
   filePath?: string;
@@ -25,62 +93,62 @@ export function mapArrowType(dataType?: arrow.DataType): ColumnType {
   const typeId = dataType.typeId;
 
   switch (typeId) {
-    case arrow.Type.Null:
+    case ArrowType.Null:
       return "null";
-    case arrow.Type.Bool:
+    case ArrowType.Bool:
       return "boolean";
-    case arrow.Type.Int:
-    case arrow.Type.Int8:
-    case arrow.Type.Int16:
-    case arrow.Type.Int32:
-    case arrow.Type.Int64:
-    case arrow.Type.Uint8:
-    case arrow.Type.Uint16:
-    case arrow.Type.Uint32:
-    case arrow.Type.Uint64: {
+    case ArrowType.Int:
+    case ArrowType.Int8:
+    case ArrowType.Int16:
+    case ArrowType.Int32:
+    case ArrowType.Int64:
+    case ArrowType.Uint8:
+    case ArrowType.Uint16:
+    case ArrowType.Uint32:
+    case ArrowType.Uint64: {
       const intType = dataType as arrow.Int;
       if (intType && intType.bitWidth === 64) {
         return "bigint";
       }
       return "integer";
     }
-    case arrow.Type.Float:
-    case arrow.Type.Float16:
-    case arrow.Type.Float32:
-    case arrow.Type.Float64:
+    case ArrowType.Float:
+    case ArrowType.Float16:
+    case ArrowType.Float32:
+    case ArrowType.Float64:
       return "number";
-    case arrow.Type.Decimal:
+    case ArrowType.Decimal:
       return "decimal";
-    case arrow.Type.Date:
-    case arrow.Type.DateDay:
-    case arrow.Type.DateMillisecond:
+    case ArrowType.Date:
+    case ArrowType.DateDay:
+    case ArrowType.DateMillisecond:
       return "date";
-    case arrow.Type.Time:
-    case arrow.Type.TimeSecond:
-    case arrow.Type.TimeMillisecond:
-    case arrow.Type.TimeMicrosecond:
-    case arrow.Type.TimeNanosecond:
-    case arrow.Type.Timestamp:
-    case arrow.Type.TimestampSecond:
-    case arrow.Type.TimestampMillisecond:
-    case arrow.Type.TimestampMicrosecond:
-    case arrow.Type.TimestampNanosecond:
+    case ArrowType.Time:
+    case ArrowType.TimeSecond:
+    case ArrowType.TimeMillisecond:
+    case ArrowType.TimeMicrosecond:
+    case ArrowType.TimeNanosecond:
+    case ArrowType.Timestamp:
+    case ArrowType.TimestampSecond:
+    case ArrowType.TimestampMillisecond:
+    case ArrowType.TimestampMicrosecond:
+    case ArrowType.TimestampNanosecond:
       return "datetime";
-    case arrow.Type.Binary:
-    case arrow.Type.LargeBinary:
-    case arrow.Type.FixedSizeBinary:
+    case ArrowType.Binary:
+    case ArrowType.LargeBinary:
+    case ArrowType.FixedSizeBinary:
       return "binary";
-    case arrow.Type.Utf8:
-    case arrow.Type.LargeUtf8:
-    case arrow.Type.Utf8View:
+    case ArrowType.Utf8:
+    case ArrowType.LargeUtf8:
+    case ArrowType.Utf8View:
       return "string";
-    case arrow.Type.List:
-    case arrow.Type.FixedSizeList:
-    case arrow.Type.LargeList:
-    case arrow.Type.Struct:
-    case arrow.Type.Map:
+    case ArrowType.List:
+    case ArrowType.FixedSizeList:
+    case ArrowType.LargeList:
+    case ArrowType.Struct:
+    case ArrowType.Map:
       return "json";
-    case arrow.Type.Dictionary: {
+    case ArrowType.Dictionary: {
       const dict = dataType as arrow.Dictionary;
       return dict.valueType ? mapArrowType(dict.valueType) : "string";
     }
@@ -105,7 +173,7 @@ export function normalizeArrowValue(val: unknown, dataType?: arrow.DataType): un
   }
 
   if (val instanceof Uint8Array) {
-    if (dataType && (dataType.typeId === arrow.Type.Utf8 || dataType.typeId === arrow.Type.LargeUtf8)) {
+    if (dataType && (dataType.typeId === ArrowType.Utf8 || dataType.typeId === ArrowType.LargeUtf8)) {
       return new TextDecoder().decode(val);
     }
     return val;
@@ -118,14 +186,14 @@ export function normalizeArrowValue(val: unknown, dataType?: arrow.DataType): un
   if (dataType) {
     const tid = dataType.typeId;
     if (
-      tid === arrow.Type.Date ||
-      tid === arrow.Type.DateDay ||
-      tid === arrow.Type.DateMillisecond ||
-      tid === arrow.Type.Timestamp ||
-      tid === arrow.Type.TimestampSecond ||
-      tid === arrow.Type.TimestampMillisecond ||
-      tid === arrow.Type.TimestampMicrosecond ||
-      tid === arrow.Type.TimestampNanosecond
+      tid === ArrowType.Date ||
+      tid === ArrowType.DateDay ||
+      tid === ArrowType.DateMillisecond ||
+      tid === ArrowType.Timestamp ||
+      tid === ArrowType.TimestampSecond ||
+      tid === ArrowType.TimestampMillisecond ||
+      tid === ArrowType.TimestampMicrosecond ||
+      tid === ArrowType.TimestampNanosecond
     ) {
       if (typeof val === "number") {
         const d = new Date(val);
@@ -137,6 +205,25 @@ export function normalizeArrowValue(val: unknown, dataType?: arrow.DataType): un
   }
 
   return val;
+}
+
+async function* captureFirstStreamChunk(
+  stream: Readable,
+  onFirstChunk: (chunk: Buffer) => void
+) {
+  let captured = false;
+  for await (const chunk of stream) {
+    if (!captured) {
+      const b = Buffer.isBuffer(chunk)
+        ? chunk
+        : typeof chunk === "string"
+          ? Buffer.from(chunk)
+          : Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+      onFirstChunk(b.subarray(0, 1024));
+      captured = true;
+    }
+    yield chunk;
+  }
 }
 
 /**
@@ -173,11 +260,39 @@ export class ArrowReader implements TabularReader {
       sourceFile: mergedOptions.filePath,
     });
 
+    let initialBuffer: Buffer | null = null;
     let arrowReader: arrow.RecordBatchReader;
     try {
-      arrowReader = await arrow.RecordBatchReader.from(inputStream);
+      arrowReader = await (await loadArrow()).RecordBatchReader.from(
+        captureFirstStreamChunk(inputStream, (buf) => {
+          initialBuffer = buf;
+        })
+      );
       await arrowReader.open();
     } catch (err: any) {
+      let detected: string | null = null;
+      if (initialBuffer) {
+        detected = sniffFormatFromBuffer(initialBuffer);
+      } else if (typeof this.input === "string" && this.input !== "-") {
+        detected = sniffFormatFromFile(this.input);
+      }
+      if (detected && detected !== "arrow") {
+        const isStdin = mergedOptions.filePath === "-" || !mergedOptions.filePath;
+        const formatName = detected === "ndjson" ? "JSONL/NDJSON" : detected.toUpperCase();
+        const flagName = detected === "ndjson" ? "jsonl" : detected;
+        const hint = isStdin
+          ? `Input from stdin appears to be ${formatName}, but rowpipe is attempting to parse it as Arrow. Did you mean to pass '--from ${flagName}'?`
+          : `File appears to be ${formatName} format, but was opened as Arrow. Did you mean to pass '--from ${flagName}'?`;
+        throw new FormatMismatchError(
+          `Input data appears to be ${formatName} format, not Arrow. (${err.message})`,
+          {
+            expectedFormat: "arrow",
+            detectedFormat: detected,
+            hint,
+            file: mergedOptions.filePath,
+          }
+        );
+      }
       throw new ParseError(`Failed to initialize Arrow reader: ${err.message}`, {
         file: mergedOptions.filePath,
       });
@@ -245,11 +360,39 @@ export class ArrowReader implements TabularReader {
 
   async inspect(options?: ReaderOptions): Promise<InspectionMetadata> {
     const inputStream = this.getInputStream(options);
+    let initialBuffer: Buffer | null = null;
     let arrowReader: arrow.RecordBatchReader;
     try {
-      arrowReader = await arrow.RecordBatchReader.from(inputStream);
+      arrowReader = await (await loadArrow()).RecordBatchReader.from(
+        captureFirstStreamChunk(inputStream, (buf) => {
+          initialBuffer = buf;
+        })
+      );
       await arrowReader.open();
     } catch (err: any) {
+      let detected: string | null = null;
+      if (initialBuffer) {
+        detected = sniffFormatFromBuffer(initialBuffer);
+      } else if (typeof this.input === "string" && this.input !== "-") {
+        detected = sniffFormatFromFile(this.input);
+      }
+      if (detected && detected !== "arrow") {
+        const isStdin = this.options.filePath === "-" || !this.options.filePath;
+        const formatName = detected === "ndjson" ? "JSONL/NDJSON" : detected.toUpperCase();
+        const flagName = detected === "ndjson" ? "jsonl" : detected;
+        const hint = isStdin
+          ? `Input from stdin appears to be ${formatName}, but rowpipe is attempting to parse it as Arrow. Did you mean to pass '--from ${flagName}'?`
+          : `File appears to be ${formatName} format, but was opened as Arrow. Did you mean to pass '--from ${flagName}'?`;
+        throw new FormatMismatchError(
+          `Input data appears to be ${formatName} format, not Arrow. (${err.message})`,
+          {
+            expectedFormat: "arrow",
+            detectedFormat: detected,
+            hint,
+            file: this.options.filePath,
+          }
+        );
+      }
       throw new ParseError(`Failed to inspect Arrow data: ${err.message}`, {
         file: this.options.filePath,
       });

@@ -1,6 +1,6 @@
 {
   "name": "rowpipe",
-  "version": "2.10.5",
+  "version": "2.10.8",
   "description": "Stream-first tabular data toolkit for CSV, TSV, JSON, JSONL, NDJSON, XLSX, Apache Parquet, Apache Arrow, Apache Avro, and XML",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -102,7 +102,7 @@
     "fzstd": "^0.1.1",
     "hyparquet": "^1.30.1",
     "hyparquet-compressors": "^1.1.1",
-    "mcponce": "^0.2.3",
+    "mcponce": "^0.3.0",
     "mysql2": "^3.24.4",
     "parquetjs-lite": "^0.8.7",
     "pg": "^8.23.0",
@@ -117,7 +117,10 @@
     "@types/sax": "^1.2.7",
     "tsx": "^4.19.3",
     "typescript": "^5.8.2",
-    "vitest": "^3.0.7",
+    "vitest": ">=4.1.12",
     "yekpare": "^0.1.1"
+  },
+  "overrides": {
+    "zod": "^4.6.7"
   }
 }

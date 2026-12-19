@@ -3,7 +3,9 @@ import { closeWritableStream, openCompressedWriteStream } from "../utils/compres
 import { ParseError } from "../core/errors.js";
 import type { DataBatch, DataStream, Row, TabularWriter, WriterOptions } from "../core/types.js";
 // @ts-ignore
-import avsc from "avsc";
+async function loadAvsc() {
+  return (await import("avsc")).default;
+}
 
 export interface AvroWriterOptions extends WriterOptions {
   schema?: any;
@@ -346,6 +348,7 @@ export class AvroWriter implements TabularWriter {
     let rowIndex = 0;
 
     const isStdout = this.outStream === process.stdout;
+    const avsc = await loadAvsc();
 
     for await (const batch of stream) {
       if (batch.rows.length === 0) continue;

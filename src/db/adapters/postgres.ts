@@ -1,5 +1,4 @@
-import pg from "pg";
-import QueryStream from "pg-query-stream";
+import type pg from "pg";
 import type { DataBatch, Row } from "../../core/types.js";
 import { escapeIdentifier, escapeQualifiedTable, generateCreateTableSql, postgresTypeToRowpipe } from "../mapping.js";
 import type {
@@ -16,19 +15,25 @@ import type {
 export class PostgresDatabaseAdapter implements DatabaseAdapter {
   readonly dialect: DatabaseDialect = "postgres";
   readonly sanitizedUrl: string;
-  private client: pg.Client;
+  private client!: pg.Client;
+  private config: DatabaseConnectionConfig;
   private isConnected = false;
 
   constructor(config: DatabaseConnectionConfig) {
     this.sanitizedUrl = config.sanitizedUrl;
-    this.client = new pg.Client({
-      connectionString: config.url,
-      ssl: config.ssl,
-    });
+    this.config = config;
   }
 
   private async ensureConnected(): Promise<void> {
     if (!this.isConnected) {
+      // pg is loaded lazily so non-database commands don't pay for it at startup.
+      if (!this.client) {
+        const pg = (await import("pg")).default;
+        this.client = new pg.Client({
+          connectionString: this.config.url,
+          ssl: this.config.ssl,
+        });
+      }
       await this.client.connect();
       this.isConnected = true;
     }
@@ -44,6 +49,7 @@ export class PostgresDatabaseAdapter implements DatabaseAdapter {
     }
 
     const params = options.params || [];
+    const QueryStream = (await import("pg-query-stream")).default;
     const queryStream = new QueryStream(sql, params, { batchSize });
     const stream = this.client.query(queryStream);
 

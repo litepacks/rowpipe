@@ -2,8 +2,12 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { CSVReader } from "../src/readers/csv.js";
 import { JSONLReader } from "../src/readers/jsonl.js";
 import { JSONReader } from "../src/readers/json.js";
+import { XMLReader } from "../src/readers/xml.js";
+import { ParquetReader } from "../src/readers/parquet.js";
+import { ArrowReader } from "../src/readers/arrow.js";
+import { AvroReader } from "../src/readers/avro.js";
 import { mapRows } from "../src/transforms/map.js";
-import { ParseError } from "../src/core/errors.js";
+import { FormatMismatchError, ParseError } from "../src/core/errors.js";
 import { RowErrorHandler } from "../src/core/error-handler.js";
 import { rowsToBatches } from "../src/core/batch.js";
 import { Readable } from "node:stream";
@@ -198,6 +202,181 @@ describe("Fault-Tolerant Streaming (Error Handling & Dead-Letter Logging)", () =
       const badEntries = badContent.trim().split("\n").map((l) => JSON.parse(l));
       expect(badEntries.length).toBeGreaterThanOrEqual(1);
       expect(badEntries[0].errorType).toBe("ParseError");
+    });
+  });
+
+  describe("Format Mismatch Diagnostics", () => {
+    it("should throw FormatMismatchError with hint when JSONL is fed to CSVReader", async () => {
+      const jsonlData = `{"id":1,"name":"Alice"}\n{"id":2,"name":"Bob"}\n`;
+      const reader = new CSVReader(Readable.from(jsonlData), { filePath: "-" });
+
+      let caughtError: any;
+      try {
+        for await (const batch of reader.read({ onError: "abort" })) {
+          // Should throw
+        }
+      } catch (err) {
+        caughtError = err;
+      }
+
+      expect(caughtError).toBeInstanceOf(FormatMismatchError);
+      expect(caughtError.message).toContain("Format mismatch: Input data appears to be JSONL/NDJSON format, not CSV");
+      expect(caughtError.hint).toContain("--from jsonl");
+      expect(caughtError.expectedFormat).toBe("csv");
+    });
+
+    it("should throw FormatMismatchError with hint when JSON array is fed to CSVReader", async () => {
+      const jsonData = `[{"id":1,"name":"Alice"}]\n`;
+      const reader = new CSVReader(Readable.from(jsonData), { filePath: "-" });
+
+      let caughtError: any;
+      try {
+        for await (const batch of reader.read({ onError: "abort" })) {
+          // Should throw
+        }
+      } catch (err) {
+        caughtError = err;
+      }
+
+      expect(caughtError).toBeInstanceOf(FormatMismatchError);
+      expect(caughtError.message).toContain("Format mismatch: Input data appears to be JSON format, not CSV");
+      expect(caughtError.hint).toContain("--from json");
+    });
+
+    it("should throw FormatMismatchError with hint when CSV is fed to JSONLReader", async () => {
+      const csvData = `id,name,role\n1,Alice,Dev\n`;
+      const reader = new JSONLReader(Readable.from(csvData), { filePath: "-" });
+
+      let caughtError: any;
+      try {
+        for await (const batch of reader.read({ onError: "abort" })) {
+          // Should throw
+        }
+      } catch (err) {
+        caughtError = err;
+      }
+
+      expect(caughtError).toBeInstanceOf(FormatMismatchError);
+      expect(caughtError.message).toContain("Format mismatch: Input data appears to be CSV format, not JSONL");
+      expect(caughtError.hint).toContain("--from csv");
+    });
+
+    it("should throw FormatMismatchError with hint when CSV is fed to XMLReader", async () => {
+      const csvData = `id,name,role\n1,Alice,Dev\n`;
+      const reader = new XMLReader(Readable.from(csvData), { filePath: "-" });
+
+      let caughtError: any;
+      try {
+        for await (const batch of reader.read({ onError: "abort" })) {
+          // Should throw
+        }
+      } catch (err) {
+        caughtError = err;
+      }
+
+      expect(caughtError).toBeInstanceOf(FormatMismatchError);
+      expect(caughtError.message).toContain("Format mismatch: Input data appears to be CSV format, not XML");
+      expect(caughtError.hint).toContain("--from csv");
+      expect(caughtError.expectedFormat).toBe("xml");
+      expect(caughtError.detectedFormat).toBe("csv");
+    });
+
+    it("should throw FormatMismatchError with hint when CSV is fed to ParquetReader", async () => {
+      const csvData = `id,name,role\n1,Alice,Dev\n`;
+      const reader = new ParquetReader(Readable.from(csvData), { filePath: "-" });
+
+      let caughtError: any;
+      try {
+        for await (const batch of reader.read({ onError: "abort" })) {
+          // Should throw
+        }
+      } catch (err) {
+        caughtError = err;
+      }
+
+      expect(caughtError).toBeInstanceOf(FormatMismatchError);
+      expect(caughtError.message).toContain("Format mismatch: Input data appears to be CSV format, not Parquet");
+      expect(caughtError.hint).toContain("--from csv");
+      expect(caughtError.expectedFormat).toBe("parquet");
+      expect(caughtError.detectedFormat).toBe("csv");
+    });
+
+    it("should throw FormatMismatchError with hint when CSV is fed to ArrowReader", async () => {
+      const csvData = `id,name,role\n1,Alice,Dev\n`;
+      const reader = new ArrowReader(Readable.from(csvData), { filePath: "-" });
+
+      let caughtError: any;
+      try {
+        for await (const batch of reader.read({ onError: "abort" })) {
+          // Should throw
+        }
+      } catch (err) {
+        caughtError = err;
+      }
+
+      expect(caughtError).toBeInstanceOf(FormatMismatchError);
+      expect(caughtError.message).toContain("Format mismatch: Input data appears to be CSV format, not Arrow");
+      expect(caughtError.hint).toContain("--from csv");
+      expect(caughtError.expectedFormat).toBe("arrow");
+      expect(caughtError.detectedFormat).toBe("csv");
+    });
+
+    it("should throw FormatMismatchError with hint when CSV is fed to AvroReader", async () => {
+      const csvData = `id,name,role\n1,Alice,Dev\n`;
+      const reader = new AvroReader(Readable.from(csvData), { filePath: "-" });
+
+      let caughtError: any;
+      try {
+        for await (const batch of reader.read({ onError: "abort" })) {
+          // Should throw
+        }
+      } catch (err) {
+        caughtError = err;
+      }
+
+      expect(caughtError).toBeInstanceOf(FormatMismatchError);
+      expect(caughtError.message).toContain("Format mismatch: Input data appears to be CSV format, not Avro");
+      expect(caughtError.hint).toContain("--from csv");
+      expect(caughtError.expectedFormat).toBe("avro");
+      expect(caughtError.detectedFormat).toBe("csv");
+    });
+
+    it("should throw FormatMismatchError when binary Parquet file is fed to CSVReader", async () => {
+      const parquetHeader = Buffer.from("PAR1_raw_binary_content_here");
+      const reader = new CSVReader(Readable.from(parquetHeader), { filePath: "-" });
+
+      let caughtError: any;
+      try {
+        for await (const batch of reader.read({ onError: "abort" })) {
+          // Should throw
+        }
+      } catch (err) {
+        caughtError = err;
+      }
+
+      expect(caughtError).toBeInstanceOf(FormatMismatchError);
+      expect(caughtError.message).toContain("Binary PARQUET format detected when CSV was expected");
+      expect(caughtError.hint).toContain("--from parquet");
+      expect(caughtError.detectedFormat).toBe("parquet");
+    });
+
+    it("should throw FormatMismatchError when binary Avro file is fed to CSVReader", async () => {
+      const avroHeader = Buffer.from([0x4f, 0x62, 0x6a, 0x01, 0x00, 0x12]);
+      const reader = new CSVReader(Readable.from(avroHeader), { filePath: "-" });
+
+      let caughtError: any;
+      try {
+        for await (const batch of reader.read({ onError: "abort" })) {
+          // Should throw
+        }
+      } catch (err) {
+        caughtError = err;
+      }
+
+      expect(caughtError).toBeInstanceOf(FormatMismatchError);
+      expect(caughtError.message).toContain("Binary AVRO format detected when CSV was expected");
+      expect(caughtError.hint).toContain("--from avro");
+      expect(caughtError.detectedFormat).toBe("avro");
     });
   });
 });

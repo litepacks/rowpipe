@@ -12,8 +12,15 @@ export function sniffFormatFromBuffer(buffer: Buffer | Uint8Array): string | nul
     return "parquet";
   }
 
-  // 2. Arrow IPC / Feather: "ARROW1" (6 bytes)
-  if (buf.length >= 6 && buf.subarray(0, 6).toString("ascii") === "ARROW1") {
+  // 2. Arrow IPC / Feather ("ARROW1") or Arrow Stream (continuation indicator 0xFFFFFFFF)
+  if (
+    (buf.length >= 6 && buf.subarray(0, 6).toString("ascii") === "ARROW1") ||
+    (buf.length >= 8 &&
+      buf[0] === 0xff &&
+      buf[1] === 0xff &&
+      buf[2] === 0xff &&
+      buf[3] === 0xff)
+  ) {
     return "arrow";
   }
 
@@ -47,6 +54,11 @@ export function sniffFormatFromBuffer(buffer: Buffer | Uint8Array): string | nul
     return "xlsx";
   }
 
+  // Binary guard: if buffer has null bytes in the first 64 bytes, it is not text
+  if (buf.subarray(0, Math.min(64, buf.length)).includes(0x00)) {
+    return null;
+  }
+
   // Text-based heuristics
   let text = buf.toString("utf8");
   if (text.charCodeAt(0) === 0xFEFF) {
@@ -76,7 +88,7 @@ export function sniffFormatFromBuffer(buffer: Buffer | Uint8Array): string | nul
     return "json";
   }
 
-  // 9. TSV vs PSV
+  // 9. TSV vs PSV vs CSV
   if (trimmed.length > 0) {
     const firstLine = trimmed.split("\n")[0] || "";
     if (firstLine.includes("\t") && !firstLine.includes(",")) {
@@ -84,6 +96,9 @@ export function sniffFormatFromBuffer(buffer: Buffer | Uint8Array): string | nul
     }
     if (firstLine.includes("|") && !firstLine.includes(",")) {
       return "psv";
+    }
+    if (firstLine.includes(",")) {
+      return "csv";
     }
   }
 

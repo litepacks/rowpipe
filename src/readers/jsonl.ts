@@ -1,7 +1,7 @@
 import { openDecompressedReadStream } from "../utils/compression.js";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
-import { ParseError } from "../core/errors.js";
+import { FormatMismatchError, ParseError } from "../core/errors.js";
 import { RowErrorHandler } from "../core/error-handler.js";
 import type {
   DataBatch,
@@ -65,6 +65,35 @@ export class JSONLReader implements TabularReader {
         try {
           parsed = JSON.parse(trimmed);
         } catch (err) {
+          const isCsvLike = trimmed.includes(",") && !trimmed.startsWith("{") && !trimmed.startsWith("[");
+          const isTsvLike = trimmed.includes("\t") && !trimmed.startsWith("{") && !trimmed.startsWith("[");
+          const isXmlLike = trimmed.startsWith("<");
+
+          if (lineNumber === 1 && (isCsvLike || isTsvLike || isXmlLike)) {
+            const detected = isXmlLike ? "xml" : isTsvLike ? "tsv" : "csv";
+            const isStdin = mergedOptions.filePath === "-" || !mergedOptions.filePath;
+            const hint = isStdin
+              ? `Input from stdin appears to be ${detected.toUpperCase()}, but rowpipe is attempting to parse it as JSONL. Pass '--from ${detected}' (or omit '--from jsonl').`
+              : `File appears to be ${detected.toUpperCase()} format, but was opened as JSONL. Pass '--from ${detected}'.`;
+
+            const mismatchErr = new FormatMismatchError(
+              `Input data appears to be ${detected.toUpperCase()} format, not JSONL. (${(err as Error).message})`,
+              {
+                expectedFormat: "jsonl",
+                detectedFormat: detected,
+                hint,
+                file: mergedOptions.filePath,
+                line: lineNumber,
+                row: lineNumber,
+              }
+            );
+            errorHandler.handle(mismatchErr, { row: lineNumber, raw: trimmed, file: mergedOptions.filePath });
+            if (mergedOptions.onParseError) {
+              mergedOptions.onParseError(mismatchErr, trimmed);
+            }
+            continue;
+          }
+
           errorHandler.handle(
             new ParseError(`Invalid JSON on line ${lineNumber}: ${(err as Error).message}`, {
               file: mergedOptions.filePath,

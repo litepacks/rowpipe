@@ -1,7 +1,12 @@
 import { createWriteStream } from "node:fs";
 import type { Writable } from "node:stream";
-// @ts-ignore
-import parquet from "parquetjs-lite";
+// parquetjs-lite is loaded on first write instead of at CLI startup.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+let parquet!: any; // parquetjs-lite ships no type declarations
+async function ensureParquet(): Promise<void> {
+  // @ts-ignore
+  if (!parquet) parquet = (await import("parquetjs-lite")).default;
+}
 import type { DataStream, Row, TabularWriter, WriterOptions } from "../core/types.js";
 
 export interface ParquetWriterOptions extends WriterOptions {
@@ -142,6 +147,7 @@ export class ParquetWriter implements TabularWriter {
       ...options,
     };
 
+    await ensureParquet();
     let parquetSchema: any = null;
     let rowSanitizer: ((row: Row) => Record<string, any>) | null = null;
 

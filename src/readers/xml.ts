@@ -1,7 +1,8 @@
 import { Readable } from "node:stream";
 import { openDecompressedReadStream, isCompressedPath } from "../utils/compression.js";
-import { ParseError } from "../core/errors.js";
+import { FormatMismatchError, ParseError } from "../core/errors.js";
 import { RowErrorHandler } from "../core/error-handler.js";
+import { sniffFormatFromBuffer, sniffFormatFromFile } from "./sniff.js";
 import type {
   ColumnType,
   DataBatch,
@@ -12,7 +13,9 @@ import type {
   TabularReader,
 } from "../core/types.js";
 import { flattenObject } from "../transforms/flatten.js";
-import sax from "sax";
+async function loadSax() {
+  return (await import("sax")).default;
+}
 
 export interface XMLReaderOptions extends ReaderOptions {
   path?: string;
@@ -124,7 +127,17 @@ export class XMLReader implements TabularReader {
       sourceFile: mergedOptions.filePath,
     });
 
+    // Load sax BEFORE opening the input stream: an attached "data" listener starts
+    // the stream flowing, so awaiting afterwards would drop the first chunks.
+    const sax = await loadSax();
     const inputStream = this.getInputStream(mergedOptions);
+    let initialBuffer: Buffer | null = null;
+    inputStream.on("data", (chunk: Buffer | string) => {
+      if (!initialBuffer) {
+        initialBuffer = Buffer.isBuffer(chunk) ? chunk.subarray(0, 1024) : Buffer.from(chunk).subarray(0, 1024);
+      }
+    });
+
     const saxStream = sax.createStream(true, {
       trim: true,
       xmlns: false,
@@ -293,9 +306,37 @@ export class XMLReader implements TabularReader {
     });
 
     saxStream.on("error", (err: any) => {
-      const parseError = new ParseError(`XML parse error: ${err.message}`, {
+      let parseError: ParseError = new ParseError(`XML parse error: ${err.message}`, {
         file: mergedOptions.filePath,
       });
+
+      if (rowQueue.length === 0) {
+        let detected: string | null = null;
+        if (initialBuffer) {
+          detected = sniffFormatFromBuffer(initialBuffer);
+        } else if (typeof this.input === "string" && this.input !== "-") {
+          detected = sniffFormatFromFile(this.input);
+        }
+
+        if (detected && detected !== "xml") {
+          const isStdin = mergedOptions.filePath === "-" || !mergedOptions.filePath;
+          const formatName = detected === "ndjson" ? "JSONL/NDJSON" : detected.toUpperCase();
+          const flagName = detected === "ndjson" ? "jsonl" : detected;
+          const hint = isStdin
+            ? `Input from stdin appears to be ${formatName}, but rowpipe is attempting to parse it as XML. Did you mean to pass '--from ${flagName}'?`
+            : `File appears to be ${formatName} format, but was opened as XML. Did you mean to pass '--from ${flagName}'?`;
+
+          parseError = new FormatMismatchError(
+            `Input data appears to be ${formatName} format, not XML. (${err.message})`,
+            {
+              expectedFormat: "xml",
+              detectedFormat: detected,
+              hint,
+              file: mergedOptions.filePath,
+            }
+          );
+        }
+      }
 
       if (mergedOptions.onError === "skip" || mergedOptions.onError === "log") {
         errorHandler.handle(parseError, {

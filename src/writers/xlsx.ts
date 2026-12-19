@@ -1,5 +1,7 @@
 import type { Writable } from "node:stream";
-import writeXlsxFile from "write-excel-file/node";
+async function loadWriteXlsx() {
+  return (await import("write-excel-file/node")).default;
+}
 import type { DataStream, TabularWriter, WriterOptions } from "../core/types.js";
 
 export interface XLSXWriterOptions extends WriterOptions {
@@ -69,6 +71,7 @@ export class XLSXWriter implements TabularWriter {
       grid.push([{ value: "" }]);
     }
 
+    const writeXlsxFile = await loadWriteXlsx();
     const writerInstance = (writeXlsxFile as unknown as (data: unknown, opts: unknown) => {
       toFile: (path: string) => Promise<void>;
       toStream: (stream: unknown) => Promise<void>;

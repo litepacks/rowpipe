@@ -1,4 +1,4 @@
-import mysql from "mysql2/promise";
+import type mysqlNS from "mysql2/promise";
 import type { DataBatch, Row } from "../../core/types.js";
 import { escapeIdentifier, escapeQualifiedTable, generateCreateTableSql, mysqlTypeToRowpipe } from "../mapping.js";
 import type {
@@ -16,24 +16,33 @@ export class MysqlDatabaseAdapter implements DatabaseAdapter {
   readonly dialect: DatabaseDialect = "mysql";
   readonly sanitizedUrl: string;
   private connectionConfig: DatabaseConnectionConfig;
-  private pool: mysql.Pool;
+  private pool?: mysqlNS.Pool;
 
   constructor(config: DatabaseConnectionConfig) {
     this.sanitizedUrl = config.sanitizedUrl;
     this.connectionConfig = config;
-    this.pool = mysql.createPool({
-      host: config.host || "localhost",
-      port: config.port || 3306,
-      user: config.user || "root",
-      password: config.password,
-      database: config.database,
-      waitForConnections: true,
-      connectionLimit: 10,
-      queueLimit: 0,
-      supportBigNumbers: true,
-      bigNumberStrings: true,
-      dateStrings: true,
-    });
+  }
+
+  // mysql2 is loaded lazily so non-database commands don't pay for it at startup.
+  private async getPool(): Promise<mysqlNS.Pool> {
+    if (!this.pool) {
+      const config = this.connectionConfig;
+      const mysql = (await import("mysql2/promise")).default;
+      this.pool = mysql.createPool({
+        host: config.host || "localhost",
+        port: config.port || 3306,
+        user: config.user || "root",
+        password: config.password,
+        database: config.database,
+        waitForConnections: true,
+        connectionLimit: 10,
+        queueLimit: 0,
+        supportBigNumbers: true,
+        bigNumberStrings: true,
+        dateStrings: true,
+      });
+    }
+    return this.pool;
   }
 
   async *stream(options: DatabaseReadOptions): AsyncIterable<DataBatch> {
@@ -43,7 +52,7 @@ export class MysqlDatabaseAdapter implements DatabaseAdapter {
       throw new Error("Either table or query must be specified for MySQL stream");
     }
 
-    const conn = await this.pool.getConnection();
+    const conn = await (await this.getPool()).getConnection();
 
     try {
       // mysql2 underlying connection stream
@@ -111,7 +120,7 @@ export class MysqlDatabaseAdapter implements DatabaseAdapter {
     }
 
     const escapedTable = escapeQualifiedTable(table, "mysql");
-    const conn = await this.pool.getConnection();
+    const conn = await (await this.getPool()).getConnection();
 
     try {
       if (options.truncate) {
@@ -220,7 +229,7 @@ export class MysqlDatabaseAdapter implements DatabaseAdapter {
   }
 
   async getTables(): Promise<string[]> {
-    const [rows]: any = await this.pool.query(
+    const [rows]: any = await (await this.getPool()).query(
       `SELECT table_name
        FROM information_schema.tables
        WHERE table_schema = DATABASE()
@@ -231,7 +240,7 @@ export class MysqlDatabaseAdapter implements DatabaseAdapter {
   }
 
   async getTableSchema(table: string): Promise<TableSchemaMetadata> {
-    const [rows]: any = await this.pool.query(
+    const [rows]: any = await (await this.getPool()).query(
       `SELECT column_name, column_type, is_nullable, column_key, column_default
        FROM information_schema.columns
        WHERE table_schema = DATABASE() AND table_name = ?
@@ -264,11 +273,11 @@ export class MysqlDatabaseAdapter implements DatabaseAdapter {
   }
 
   async executeRaw(sql: string, params?: unknown[]): Promise<unknown> {
-    const [result] = await this.pool.query(sql, params);
+    const [result] = await (await this.getPool()).query(sql, params);
     return result;
   }
 
   async close(): Promise<void> {
-    await this.pool.end();
+    if (this.pool) await this.pool.end();
   }
 }
