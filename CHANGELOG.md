@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.10.8 - 2026-12-21
 
 ### Performance
 - CLI startup dropped from ~370 ms to ~50 ms: command modules and heavy dependencies
