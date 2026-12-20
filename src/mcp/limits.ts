@@ -13,6 +13,7 @@ import { delimiter as PATH_LIST_DELIMITER } from "node:path";
  *   ROWPIPE_MCP_MAX_RESPONSE_BYTES  Hard budget for row payloads returned by one tool call.
  *   ROWPIPE_MCP_MAX_CELL_CHARS      Cells longer than this are truncated.
  *   ROWPIPE_MCP_MAX_SCAN_ROWS       Upper bound for any "scan N rows" parameter (inspect, schema, stats, profile).
+ *   ROWPIPE_MCP_MAX_COLUMNS         Maximum column descriptors listed by rowpipe_inspect / rowpipe_schema.
  *   ROWPIPE_MCP_MAX_QUERY_ROWS      Upper bound for rowpipe_query `limit`.
  *   ROWPIPE_MCP_TIMEOUT_MS          Per-tool timeout.
  */
@@ -33,6 +34,8 @@ export interface McpLimits {
     profileDefault: number;
     max: number;
   };
+  /** Maximum number of column descriptors returned by inspect / schema. */
+  maxColumns: number;
   /** Size guards applied to everything that is sent back to the model. */
   response: { maxBytes: number; maxCellChars: number; maxTextChars: number };
   /** Per-tool execution timeout in milliseconds. */
@@ -82,6 +85,7 @@ export function getMcpLimits(): McpLimits {
       maxCellChars: envInt("ROWPIPE_MCP_MAX_CELL_CHARS", 2000),
       maxTextChars: maxBytes,
     },
+    maxColumns: envInt("ROWPIPE_MCP_MAX_COLUMNS", 500),
     timeoutMs: envInt("ROWPIPE_MCP_TIMEOUT_MS", 120_000),
     roots: resolveRoots(),
   };

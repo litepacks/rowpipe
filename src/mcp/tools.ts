@@ -114,7 +114,8 @@ export const inspectToolDefinition = defineTool<InspectArgs>({
       sizeFormatted: z.string().optional(),
       rows: z.number().optional().describe("Rows scanned; equals the dataset size when rowCountExact is true"),
       rowCountExact: z.boolean().optional(),
-      columnsCount: z.number().optional(),
+      columnsCount: z.number().optional().describe("Total number of columns, even if `columns` was shortened"),
+      columnsTruncated: z.boolean().optional().describe("True when `columns` lists only the first columns"),
       columns: z
         .array(
           z
@@ -159,6 +160,13 @@ export const inspectToolDefinition = defineTool<InspectArgs>({
         };
       }
 
+      // Parquet keeps the exact row count in its footer, so report it even when the
+      // column statistics below are computed from a prefix of the file.
+      let exactRows: number | undefined;
+      if (format === "parquet" && reader.inspect) {
+        exactRows = (await reader.inspect()).rowCount;
+      }
+
       const scanLimit = clampInt(args.sample, limits.scan.inspectDefault, limits.scan.max);
       const schemaAgg = new SchemaInferenceAggregator();
       const statsAgg = new DatasetStatsAggregator();
@@ -171,7 +179,7 @@ export const inspectToolDefinition = defineTool<InspectArgs>({
       const statsRes = statsAgg.result();
       const totalRows = schemaRes.totalRowsScanned;
 
-      const columns = schemaRes.columns.map((col) => {
+      const allColumns = schemaRes.columns.map((col) => {
         const nullPct = col.sampleCount > 0 ? (col.nullCount / col.sampleCount) * 100 : 0;
         const colStats = statsRes.columns[col.name];
         const approxDistinct = colStats?.numeric?.approxDistinct ?? colStats?.string?.approxDistinct ?? 0;
@@ -192,10 +200,11 @@ export const inspectToolDefinition = defineTool<InspectArgs>({
         sheet: args.sheet,
         sizeBytes: fileSize,
         sizeFormatted: formatBytes(fileSize),
-        rows: totalRows,
-        rowCountExact: !scan.truncated,
-        columnsCount: columns.length,
-        columns,
+        rows: exactRows ?? totalRows,
+        rowCountExact: exactRows !== undefined || !scan.truncated,
+        columnsCount: allColumns.length,
+        columnsTruncated: allColumns.length > limits.maxColumns,
+        columns: allColumns.slice(0, limits.maxColumns),
         scan,
       };
     } finally {
@@ -303,20 +312,29 @@ export const schemaToolDefinition = defineTool<SchemaArgs>({
   outputSchema: z
     .object({
       totalRowsScanned: z.number(),
+      columnsCount: z.number(),
+      columnsTruncated: z.boolean(),
       columns: z.array(z.record(z.string(), z.any())),
       scan: scanOutput,
     })
     .passthrough(),
   readPaths: ["filePath"],
   run: async (args) => {
-    const { scan: limits } = getMcpLimits();
+    const { scan: limits, maxColumns } = getMcpLimits();
     const sampleLimit = clampInt(args.sample, limits.schemaDefault, limits.max);
     const { reader } = openReader(args);
 
     try {
       const schemaAgg = new SchemaInferenceAggregator({ sample: sampleLimit });
       const scan = await scanRows(reader, sampleLimit, (row) => schemaAgg.add(row));
-      return { ...schemaAgg.result(), scan };
+      const result = schemaAgg.result();
+      return {
+        ...result,
+        columnsCount: result.columns.length,
+        columnsTruncated: result.columns.length > maxColumns,
+        columns: result.columns.slice(0, maxColumns),
+        scan,
+      };
     } finally {
       if (reader.close) await reader.close();
     }

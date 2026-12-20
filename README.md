@@ -132,6 +132,7 @@ The MCP server is sandboxed and bounded by default. Every limit lives in a singl
 |:---|:---|:---|
 | `ROWPIPE_MCP_ROOTS` | server working directory | Directories tools may read/write (separated by `:` on macOS/Linux, `;` on Windows). `*` disables the sandbox. |
 | `ROWPIPE_MCP_MAX_QUERY_ROWS` | `1000` | Upper bound for `rowpipe_query` `limit` |
+| `ROWPIPE_MCP_MAX_COLUMNS` | `500` | Column descriptors listed by inspect / schema (`columnsCount` / `columnsTruncated` report the rest) |
 | `ROWPIPE_MCP_MAX_SCAN_ROWS` | `5000000` | Upper bound for rows scanned by inspect / schema / stats / profile |
 | `ROWPIPE_MCP_MAX_RESPONSE_BYTES` | `262144` | Byte budget for row payloads (extra rows are dropped, `truncated: true`) |
 | `ROWPIPE_MCP_MAX_CELL_CHARS` | `2000` | Longer cells are shortened (`cellsTruncated`) |
@@ -139,7 +140,7 @@ The MCP server is sandboxed and bounded by default. Every limit lives in a singl
 
 - Paths outside the roots, `..`/symlink escapes, and database/remote URLs are rejected with `PATH_NOT_ALLOWED` / `REMOTE_SOURCE_NOT_ALLOWED`.
 - `rowpipe_convert` refuses to replace an existing file unless `overwrite: true` is passed.
-- `rowpipe_inspect`, `schema`, `stats` and `profile` report `scan: { rowsScanned, limit, truncated }`; `inspect` also sets `rowCountExact`.
+- `rowpipe_inspect`, `schema`, `stats` and `profile` report `scan: { rowsScanned, limit, truncated }`; `inspect` also sets `rowCountExact` (Parquet reports the exact count from the file footer even when statistics come from a prefix).
 - Tools declare MCP annotations (`readOnlyHint`, `destructiveHint`, ...) and an `outputSchema`. Failures return `isError: true` with `{ code, message, hint }` in `_meta.rowpipe.error`.
 
 ### ⚙️ Manual MCP Client Configuration
