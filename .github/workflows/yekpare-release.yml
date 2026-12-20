@@ -16,7 +16,7 @@ jobs:
         target:
           - os: darwin
             arch: arm64
-            runner: macos-14
+            runner: macos-15
             target_name: darwin-arm64
             bin_suffix: ''
           - os: linux

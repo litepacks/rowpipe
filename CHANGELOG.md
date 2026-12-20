@@ -1,6 +1,11 @@
 # Changelog
 
-## 2.10.8 - 2026-12-21
+## 2.10.9 - 2026-12-21
+
+### CI
+- The darwin-arm64 release build runs on `macos-15`; GitHub retired the `macos-14` runner image
+  on 2026-11-02, which made the release pipeline fail before it started. (2.10.8 was tagged but
+  never released for this reason.)
 
 ### Performance
 - CLI startup dropped from ~370 ms to ~50 ms: command modules and heavy dependencies

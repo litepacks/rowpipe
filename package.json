@@ -1,6 +1,6 @@
 {
   "name": "rowpipe",
-  "version": "2.10.8",
+  "version": "2.10.9",
   "description": "Stream-first tabular data toolkit for CSV, TSV, JSON, JSONL, NDJSON, XLSX, Apache Parquet, Apache Arrow, Apache Avro, and XML",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
